@@ -39,13 +39,14 @@ select{font:inherit;font-size:.85rem;color:var(--fg);background:#000;border:1px 
 <div id="say"></div>
 <video id="cam" muted playsinline></video>
 <button id="dk">☰ Menu</button>
-<nav id="dock"><button data-p="plan">📅 Planner</button><button data-p="rem">⏰ Reminders</button><button data-p="mail">✉️ Email</button><button data-p="face">🙂 Face ID</button><button data-p="ai">🧠 AI</button><button data-p="el">🎙️ ElevenLabs</button><button id="hl">✨ Hologram look</button><button data-app="solar">🪐 Solar System</button><button data-app="earth">🌍 Earth Globe</button><button data-app="air">✍️ Air Write</button><button data-app="security">🛡️ Security</button><button id="cq">🔍 Curiosity mode</button></nav>
+<nav id="dock"><button data-p="plan">📅 Planner</button><button data-p="rem">⏰ Reminders</button><button data-p="mail">✉️ Email</button><button data-p="face">🙂 Face ID</button><button data-p="ai">🧠 AI</button><button data-p="el">🎙️ ElevenLabs</button><button data-p="sp">🎵 Spotify</button><button id="hl">✨ Hologram look</button><button data-app="solar">🪐 Solar System</button><button data-app="earth">🌍 Earth Globe</button><button data-app="air">✍️ Air Write</button><button data-app="security">🛡️ Security</button><button id="cq">🔍 Curiosity mode</button></nav>
 <section id="panel" hidden>
  <div data-s="plan" hidden><h3>Day Planner</h3><div class="row"><input id="pT" type="time" style="width:110px"><input id="pX" placeholder="Task"><button id="pA">Add</button></div><ul id="planL"></ul></div>
  <div data-s="rem" hidden><h3>Reminders</h3><input id="rX" placeholder="e.g. Take medicine"><div class="row"><input id="rT" type="time"><label class="row"><input id="rD" type="checkbox" checked> Daily</label><button id="rA">Add</button></div><ul id="remL"></ul></div>
  <div data-s="mail" hidden><h3>Email</h3><input id="mN" placeholder="Contact name"><input id="mTo" placeholder="Email address"><input id="mS" placeholder="Subject"><textarea id="mB" rows="4" placeholder="Message"></textarea><div class="row"><button id="mM">Send email</button></div></div>
  <div data-s="face" hidden><h3>Face recognition</h3><p id="fS">Camera is off.</p><div class="row"><button id="fOn">Start camera</button><button id="fOff">Stop</button></div><div class="row"><input id="fN" placeholder="Your name"><button id="fR">Register</button></div></div>
   <div data-s="ai" hidden><h3>AI brain</h3><p id="gS" style="margin:0 0 6px;font-size:.8rem;color:var(--dim)"></p><input id="gK" placeholder="Address: http://localhost:11434 or https://api.groq.com/openai/v1" autocomplete="off"><input id="gM" placeholder="Model, e.g. llama3.2"><input id="gA" type="password" placeholder="API key (optional): Groq, xAI Grok or Ollama Cloud" autocomplete="off"><label class="row"><input id="gOn" type="checkbox">Use the AI for questions and chat</label><div class="row"><button id="gSave">Save &amp; test</button><button id="gClr">Reset</button></div></div>
+<div data-s="sp" hidden><h3>Spotify</h3><p id="spS" style="margin:0 0 6px;font-size:.8rem;color:var(--dim)"></p><input id="spK" placeholder="Spotify Client ID" autocomplete="off"><p style="margin:4px 0 2px;font-size:.75rem;color:var(--dim)">Redirect URI to add in the Spotify dashboard:</p><input id="spR" readonly><div class="row"><button id="spGo">Connect Spotify</button><button id="spOff">Disconnect</button></div><p style="margin:6px 0 0;font-size:.75rem;color:var(--dim)">Full songs need Spotify Premium. Without it, I play 30-second previews.</p></div>
 <div data-s="el" hidden><h3>ElevenLabs</h3><p id="eS" style="margin:0 0 6px;font-size:.8rem;color:var(--dim)"></p><input id="eK" type="password" placeholder="ElevenLabs API key" autocomplete="off"><input id="eV" placeholder="Voice ID (default: Rachel)" autocomplete="off"><select id="eM"><option value="eleven_flash_v2_5">Flash v2.5 (fastest)</option><option value="eleven_multilingual_v2">Multilingual v2 (best quality)</option></select><label class="row"><input id="eOn" type="checkbox">Use ElevenLabs voice for replies</label><div class="row"><button id="eSave">Save &amp; test voice</button><button id="eClr">Reset</button></div><details open><summary>Voice agent (live conversation)</summary><input id="eA" placeholder="Agent ID (agent_...)" autocomplete="off"><label class="row"><input id="eP" type="checkbox">Agent is private (use my API key)</label><div class="row"><button id="eGo">Start agent</button><button id="eStop">Stop</button></div></details></div>
 </section>
 <div id="pop"></div>
@@ -328,12 +329,12 @@ function askStep(s){const a=ask;ask=null;if(a.step==='name'){if(/^(play|e-?mail|
 $('#mM').onclick=()=>{const to=$('#mTo').value.trim();if(!isMail(to))return say('Please enter a valid email address.');sendMail($('#mN').value.trim()||to,to,$('#mB').value,$('#mS').value)};
 
 /* music: plays a 30-second preview inside the page (iTunes Search API) */
-let au=null,pcard=null;
-function stopM(){if(au){au.pause();au=null}pcard&&pcard.remove();pcard=null}
+let au=null,pcard=null,spPlayer=null,spOn=false,spBtn=null;
+function stopM(){if(au){au.pause();au=null}try{if(spOn&&spPlayer)spPlayer.pause()}catch(e){}pcard&&pcard.remove();pcard=null;spBtn=null}
 const norm=t=>t.toLowerCase().replace(/[^a-z0-9]/g,'');
 function itun(term,attr){const u='https://itunes.apple.com/search?media=music&entity=song&limit=15'+(attr?'&attribute='+attr:'')+'&term='+encodeURIComponent(term);
  return fetch(u).then(r=>r.json()).catch(()=>new Promise((ok,no)=>{const n='_it'+Date.now()+Math.floor(Math.random()*1e4),sc=document.createElement('script');window[n]=d=>{ok(d);sc.remove();delete window[n]};sc.onerror=()=>{sc.remove();no(new Error('blocked'))};sc.src=u+'&callback='+n;document.head.append(sc)})).then(d=>(d.results||[]).filter(x=>x.previewUrl))}
-async function play(q){stopM();q=q.replace(/\b\w(?:\s+\w\b){2,}/g,m=>m.replace(/\s+/g,''));log('Searching for '+q+'…');
+async function playPreview(q){stopM();q=q.replace(/\b\w(?:\s+\w\b){2,}/g,m=>m.replace(/\s+/g,''));log('Searching for '+q+'…');
  try{let rs=/\sby\s/i.test(q)?[]:await itun(q,'songTerm');if(!rs.length)rs=await itun(q);
   const nq=norm(q),t=rs.find(x=>norm(x.trackName)===nq)||rs.find(x=>norm(x.trackName+x.artistName).includes(nq))||rs[0];
   if(!t)return say('Sorry, I could not find '+q+'.');
@@ -342,6 +343,91 @@ async function play(q){stopM();q=q.replace(/\b\w(?:\s+\w\b){2,}/g,m=>m.replace(/
   $('#pop').append(pcard);a.ontimeupdate=()=>bar.style.width=a.currentTime/(a.duration||30)*100+'%';a.onended=()=>{pb.textContent='▶'};
   say('Playing '+t.trackName+' by '+t.artistName,()=>a.play().catch(()=>{pb.textContent='▶'}))
  }catch(e){say('I could not reach the music service. Check the internet connection.')}}
+
+/* ===== Spotify: Web Playback SDK + PKCE sign-in (needs Premium; falls back to 30-second previews) ===== */
+const SP_ID0='5ac80ba7e2b14fa488e24f50832458e9',SP_SC='streaming user-read-email user-read-private user-modify-playback-state user-read-playback-state';
+let SPK=LS('spk','')||SP_ID0,spT=LS('spt',null),spDev=null,spRdy=null,spPrem=true;
+const spRedir=()=>(location.origin+location.pathname).replace(/index\.html$/,'');
+const spSt=t=>{const e=$('#spS');if(e)e.textContent=t};
+const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+function spUI(){const on=!!spT;spSt(on?(spPrem?(spDev?'Connected. Player ready. Say "Hey Ava, play <song>".':'Connected. Starting the player…'):'Connected, but this account is not Premium. I will play 30-second previews instead.'):'Not connected. Click Connect Spotify.');
+ const g=$('#spGo'),o=$('#spOff');if(g)g.textContent=on?'Reconnect':'Connect Spotify';if(o)o.disabled=!on}
+async function spLogin(){
+ const k=$('#spK').value.trim()||SP_ID0;SPK=k;SV('spk',k);
+ if(!window.crypto||!crypto.subtle)return say('Spotify sign-in needs https. Open the page from your GitHub link.');
+ const v=b64u(crypto.getRandomValues(new Uint8Array(48))),st=b64u(crypto.getRandomValues(new Uint8Array(12)));
+ const ch=b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
+ SV('spv',{v,st,r:spRedir()});
+ location.href='https://accounts.spotify.com/authorize?'+new URLSearchParams({client_id:SPK,response_type:'code',redirect_uri:spRedir(),scope:SP_SC,code_challenge_method:'S256',code_challenge:ch,state:st})}
+async function spTokReq(body){
+ const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(body)}),j=await r.json();
+ if(!r.ok)throw new Error(j.error_description||j.error||('HTTP '+r.status));
+ spT={a:j.access_token,r:j.refresh_token||(spT&&spT.r),e:Date.now()+j.expires_in*1000-60000};SV('spt',spT);return spT.a}
+async function spCallback(){
+ const q=new URLSearchParams(location.search),code=q.get('code'),err=q.get('error');if(!code&&!err)return;
+ const sv=LS('spv',null);try{history.replaceState(null,'',spRedir())}catch(e){}
+ if(err)return toast('🎵 Spotify: '+err);
+ if(!sv||q.get('state')!==sv.st)return toast('🎵 Spotify sign-in could not be verified. Please try again.');
+ try{await spTokReq({grant_type:'authorization_code',code,redirect_uri:sv.r,client_id:SPK,code_verifier:sv.v});SV('spv',null);toast('🎵 Spotify connected')}
+ catch(e){toast('🎵 Spotify: '+String(e.message||e).slice(0,90))}}
+async function spAccess(){
+ if(!spT)return null;if(Date.now()<spT.e)return spT.a;
+ try{return await spTokReq({grant_type:'refresh_token',refresh_token:spT.r,client_id:SPK})}catch(e){spT=null;SV('spt',null);spUI();return null}}
+async function spApi(path,o){
+ let t=await spAccess();if(!t)throw new Error('Spotify is not connected');
+ const go=t=>fetch('https://api.spotify.com/v1'+path,{...(o||{}),headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'}});
+ let r=await go(t);if(r.status===401){spT.e=0;t=await spAccess();if(!t)throw new Error('Spotify sign-in expired');r=await go(t)}return r}
+function spMk(){
+ if(spPlayer)return;
+ spPlayer=new Spotify.Player({name:'Ava Hologram',getOAuthToken:async cb=>{const t=await spAccess();t&&cb(t)},volume:.8});
+ const fin=v=>{if(window._spOk){window._spOk(v);window._spOk=null}};
+ spPlayer.addListener('ready',({device_id})=>{spDev=device_id;spUI();fin(device_id)});
+ spPlayer.addListener('not_ready',()=>{spDev=null});
+ spPlayer.addListener('account_error',()=>{spPrem=false;spUI();fin(null)});
+ spPlayer.addListener('authentication_error',e=>{spSt('Sign-in problem: '+e.message);fin(null)});
+ spPlayer.addListener('initialization_error',e=>{spSt('This browser cannot play Spotify: '+e.message);fin(null)});
+ spPlayer.addListener('playback_error',e=>log('Spotify: '+e.message));
+ spPlayer.addListener('player_state_changed',s=>{if(!s)return;spOn=!s.paused;if(spBtn)spBtn.textContent=spOn?'⏸':'▶'});
+ spPlayer.connect()}
+window.onSpotifyWebPlayerAPIReady=spMk;
+function spInit(){
+ if(spRdy||!spT)return spRdy;
+ spRdy=new Promise(ok=>{window._spOk=ok;
+  if(window.Spotify)spMk();else{const sc=document.createElement('script');sc.src='https://sdk.scdn.co/spotify-player.js';sc.onerror=()=>{spRdy=null;ok(null)};document.head.append(sc)}});
+ return spRdy}
+function spCard(t){
+ pcard&&pcard.remove();
+ spBtn=el('button',{textContent:'⏸',onclick:()=>spPlayer&&spPlayer.togglePlay()});
+ pcard=el('div',{className:'card sp'},el('img',{src:((t.album.images||[])[1]||(t.album.images||[])[0]||{}).url||'',width:56,height:56,style:'border-radius:6px'}),
+  el('div',{style:'flex:1'},el('h3',{textContent:'🎵 Spotify'}),el('b',{textContent:t.name}),el('div',{textContent:t.artists.map(a=>a.name).join(', ')})),spBtn,el('button',{textContent:'✕',onclick:stopM}));
+ $('#pop').append(pcard)}
+async function spStart(t,q){
+ try{
+  try{spPlayer.activateElement()}catch(e){}
+  await spApi('/me/player',{method:'PUT',body:JSON.stringify({device_ids:[spDev],play:false})}).catch(()=>{});
+  const r=await spApi('/me/player/play?device_id='+spDev,{method:'PUT',body:JSON.stringify({uris:[t.uri]})});
+  if(!r.ok&&r.status!==204){if(r.status===403){spPrem=false;spUI()}throw new Error('HTTP '+r.status)}
+  spCard(t)
+ }catch(e){log('Spotify could not play ('+(e.message||e)+'). Using a preview.');playPreview(q)}}
+async function spPlay(q){
+ if(!spT||!spPrem)return false;
+ const dev=await Promise.race([spInit(),new Promise(r=>setTimeout(()=>r(null),8000))]);
+ if(!dev||!spDev||!spPlayer)return false;
+ const r=await spApi('/search?type=track&limit=5&q='+encodeURIComponent(q.replace(/\s+by\s+/i,' ')));
+ if(!r.ok)throw new Error('search failed (HTTP '+r.status+')');
+ const it=((await r.json()).tracks||{}).items||[],nq=norm(q),t=it.find(x=>norm(x.name)===nq)||it[0];
+ if(!t){say('Sorry, I could not find '+q+' on Spotify.');return true}
+ stopM();
+ say('Playing '+t.name+' by '+t.artists[0].name,()=>spStart(t,q));return true}
+async function play(q){
+ q=q.replace(/\b\w(?:\s+\w\b){2,}/g,m=>m.replace(/\s+/g,''));
+ if(spT&&spPrem){log('Searching Spotify for '+q+'…');try{if(await spPlay(q))return}catch(e){log('Spotify: '+(e.message||e))}}
+ return playPreview(q)}
+function spOff(){try{spPlayer&&spPlayer.disconnect()}catch(e){}stopM();spPlayer=null;spT=null;spDev=null;spRdy=null;spPrem=true;SV('spt',null);spUI();say('Spotify disconnected.')}
+addEventListener('pointerdown',()=>{try{spPlayer&&spPlayer.activateElement()}catch(e){}},{passive:true});
+$('#spK').value=SPK;$('#spR').value=spRedir();
+$('#spGo').onclick=spLogin;$('#spOff').onclick=spOff;
+spCallback().then(()=>{spUI();if(spT)spInit()});
 
 /* face recognition (face-api.js, runs fully in the browser) */
 let faces=LS('faces',[]),ready=false,last=null,seen=0,busy=false,timer,stream,unk=0;const vid=$('#cam'),fs=t=>{$('#fS').textContent=t};
@@ -403,6 +489,13 @@ function cmd(s,raw){s=s.trim().replace(/[.!?]+$/,'');if(!s)return;log('“'+s+'�
   if(!raw&&gOn()&&!LOCAL.test(s))return brain(s);
  if(m=s.match(/\bremind(?:\s+me)?\s+(?:to\s+)?(.+)/i)){const daily=/\b(every ?day|daily)\b/i.test(m[1]);t=tm(m[1].replace(/\b(every ?day|daily)\b/i,''));
   if(!t){$('#rX').value=m[1];showP('rem',true);return say('At what time should I remind you?')}return addRem(t.x.replace(/^to\s+/i,'')||'do your task',+t.d,daily)}
+ if(spT&&spPlayer){
+  if(/^(?:hey\s+)?(?:resume|continue|unpause)(?:\s+(?:the\s+)?(?:music|song|playing))?$/i.test(s)){spPlayer.resume();return}
+  if(/^(?:next|skip)(?:\s+(?:song|track))?$/i.test(s)){spPlayer.nextTrack();return}
+  if(/^(?:previous|go back|last)(?:\s+(?:song|track))?$/i.test(s)){spPlayer.previousTrack();return}
+  if(/\b(?:volume\s+up|louder|turn it up)\b/i.test(s)){spPlayer.getVolume().then(v=>spPlayer.setVolume(Math.min(1,v+.2)));return}
+  if(/\b(?:volume\s+down|quieter|softer|turn it down)\b/i.test(s)){spPlayer.getVolume().then(v=>spPlayer.setVolume(Math.max(0,v-.2)));return}
+ }
  if(/^(?:hey\s+)?(?:stop|pause)\b/i.test(s)){stopM();return say('Music stopped.')}
  if(m=s.match(/\bplay\s+(.+?)(?:\s+on\s+spotify)?$/i))return play(m[1]);
  if(m=s.match(/\be-?mail\s+(?:to\s+)?(.+?)(?:\s+(?:saying|about|that says|that|with message)\s+(.+))?$/i))return mail(m[1],m[2]);
@@ -412,7 +505,7 @@ function cmd(s,raw){s=s.trim().replace(/[.!?]+$/,'');if(!s)return;log('“'+s+'�
  if(/planner|plan my day|my schedule/i.test(s)){showP('plan',true);return say(plan.length?'You have '+plan.length+' items today. '+plan.map(p=>(p.t?p.t+' ':'')+p.x).join('. '):'Your planner is empty.')}
  if(CQ.on&&(CQ.pend||EXPL.test(s)))return curio(s);if(!raw&&gOn())return brain(s);say('I heard: '+s+'. '+(G.on?'The AI is not answering. Check the AI panel settings.':'Turn the AI on in its panel.'))}
 /* ===== Ollama brain: a local AI that answers anything and triggers the assistant's own actions ===== */
-const LOCAL=/^(?:please\s+|can you\s+|could you\s+)?(?:remind\b|set\b.*\b(?:reminder|alarm)\b|play\b|stop\b|pause\b|schedule\b|e-?mail\b|send\b.*\bmail\b|register\b|remember\b|my name\b)|\bplanner\b|\bplan my day\b|\bmy schedule\b/i;
+const LOCAL=/^(?:please\s+|can you\s+|could you\s+)?(?:remind\b|set\b.*\b(?:reminder|alarm)\b|play\b|stop\b|pause\b|resume\b|skip\b|next (?:song|track)\b|previous (?:song|track)\b|volume (?:up|down)\b|schedule\b|e-?mail\b|send\b.*\bmail\b|register\b|remember\b|my name\b)|\bplanner\b|\bplan my day\b|\bmy schedule\b/i;
 const store=(()=>{try{localStorage.setItem('_t','1');localStorage.removeItem('_t');return true}catch(e){return false}})();
 const G={u:LS('ou','http://localhost:11434'),m:LS('om','llama3.2'),on:LS('oon',true),a:LS('oa','')},gOn=()=>G.on,base=()=>G.u.replace(/\/+$/,''),cloud=()=>/ollama\.com/i.test(G.u),hd=()=>({'Content-Type':'application/json',...(G.a?{Authorization:'Bearer '+G.a}:{})}),oai=()=>/api\.x\.ai|groq\.com|openai\.com|\/v1\/?$/i.test(G.u),em=j=>typeof j.error==='string'?j.error:((j.error&&j.error.message)||j.message||'');
 SV('gk','');
