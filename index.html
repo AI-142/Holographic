@@ -205,7 +205,7 @@ async function elSay(t,cb){
   toast('🎙️ ElevenLabs: '+String((e&&e.message)||e).slice(0,80)+'. Using the browser voice.');sayB(t,cb)}}
 
 /* live agent: the agent listens, thinks and speaks; its client tools run the assistant's own actions */
-const AG_TOOLS=['play_music','stop_music','add_reminder','add_to_planner','show_planner','send_email','remember_name','open_app'];
+const AG_TOOLS=['play_music','stop_music','resume_music','next_track','previous_track','add_reminder','add_to_planner','show_planner','send_email','remember_name','open_app'];
 const agBtn=$('#ag');
 const agUI=on=>{agBtn.classList.toggle('on',!!on);agBtn.textContent='🗣️';$('#eGo').textContent=on?'Agent running':'Start agent'};
 const agTool=n=>async p=>{agentSaid='';try{await ACT[n](p||{})}catch(e){return 'That failed: '+((e&&e.message)||e)}ask=null;await new Promise(r=>setTimeout(r,80));return agentSaid||'Done.'};
@@ -383,9 +383,9 @@ function spMk(){
  const fin=v=>{if(window._spOk){window._spOk(v);window._spOk=null}};
  spPlayer.addListener('ready',({device_id})=>{spDev=device_id;spUI();fin(device_id)});
  spPlayer.addListener('not_ready',()=>{spDev=null});
- spPlayer.addListener('account_error',()=>{spPrem=false;spUI();fin(null)});
- spPlayer.addListener('authentication_error',e=>{spSt('Sign-in problem: '+e.message);fin(null)});
- spPlayer.addListener('initialization_error',e=>{spSt('This browser cannot play Spotify: '+e.message);fin(null)});
+ spPlayer.addListener('account_error',e=>{spPrem=false;spUI();log('Spotify account error: '+e.message);fin(null)});
+ spPlayer.addListener('authentication_error',e=>{spSt('Sign-in problem: '+e.message);log('Spotify sign-in problem: '+e.message);fin(null)});
+ spPlayer.addListener('initialization_error',e=>{spSt('This browser cannot play Spotify: '+e.message);log('Spotify cannot start: '+e.message);fin(null)});
  spPlayer.addListener('playback_error',e=>log('Spotify: '+e.message));
  spPlayer.addListener('player_state_changed',s=>{if(!s)return;spOn=!s.paused;if(spBtn)spBtn.textContent=spOn?'⏸':'▶'});
  spPlayer.connect()}
@@ -412,7 +412,7 @@ async function spStart(t,q){
 async function spPlay(q){
  if(!spT||!spPrem)return false;
  const dev=await Promise.race([spInit(),new Promise(r=>setTimeout(()=>r(null),8000))]);
- if(!dev||!spDev||!spPlayer)return false;
+ if(!dev||!spDev||!spPlayer){log(!spPrem?'Spotify: this account is not Premium, so previews are used.':'Spotify player did not start. Status: '+(($('#spS')||{}).textContent||'unknown'));return false}
  const r=await spApi('/search?type=track&limit=5&q='+encodeURIComponent(q.replace(/\s+by\s+/i,' ')));
  if(!r.ok)throw new Error('search failed (HTTP '+r.status+')');
  const it=((await r.json()).tracks||{}).items||[],nq=norm(q),t=it.find(x=>norm(x.name)===nq)||it[0];
@@ -421,6 +421,7 @@ async function spPlay(q){
  say('Playing '+t.name+' by '+t.artists[0].name,()=>spStart(t,q));return true}
 async function play(q){
  q=q.replace(/\b\w(?:\s+\w\b){2,}/g,m=>m.replace(/\s+/g,''));
+ if(!spT)log('Spotify is not connected, so I will play a 30-second preview. Connect it in Menu → Spotify.');else if(!spPrem)log('This Spotify account is not Premium, so I will play a preview.');
  if(spT&&spPrem){log('Searching Spotify for '+q+'…');try{if(await spPlay(q))return}catch(e){log('Spotify: '+(e.message||e))}}
  return playPreview(q)}
 function spOff(){try{spPlayer&&spPlayer.disconnect()}catch(e){}stopM();spPlayer=null;spT=null;spDev=null;spRdy=null;spPrem=true;SV('spt',null);spUI();say('Spotify disconnected.')}
@@ -524,6 +525,9 @@ const FN=[
 const ACT={
  play_music:a=>play(a.query),
  stop_music:()=>{stopM();say('Music stopped.')},
+ resume_music:()=>{if(spPlayer&&spT){spPlayer.resume();say('Resuming.')}else say('Nothing to resume.')},
+ next_track:()=>{if(spPlayer&&spT){spPlayer.nextTrack();say('Next song.')}else say('Spotify is not connected.')},
+ previous_track:()=>{if(spPlayer&&spT){spPlayer.previousTrack();say('Previous song.')}else say('Spotify is not connected.')},
  add_reminder:a=>{let d=new Date(a.when);if(isNaN(d))return say('I could not understand that time.');if(d<Date.now())d=new Date(+d+864e5);addRem(a.task,+d,!!a.daily)},
  add_to_planner:a=>addPlan(a.task,a.time||''),
  show_planner:()=>cmd('my planner',1),
