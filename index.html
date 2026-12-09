@@ -329,8 +329,8 @@ function askStep(s){const a=ask;ask=null;if(a.step==='name'){if(/^(play|e-?mail|
 $('#mM').onclick=()=>{const to=$('#mTo').value.trim();if(!isMail(to))return say('Please enter a valid email address.');sendMail($('#mN').value.trim()||to,to,$('#mB').value,$('#mS').value)};
 
 /* music: plays a 30-second preview inside the page (iTunes Search API) */
-let au=null,pcard=null,spPlayer=null,spOn=false,spBtn=null;
-function stopM(){if(au){au.pause();au=null}try{if(spOn&&spPlayer)spPlayer.pause()}catch(e){}pcard&&pcard.remove();pcard=null;spBtn=null}
+let au=null,pcard=null,spPlayer=null,spOn=false,spBtn=null,spRemote=null,spBad=false;
+function stopM(){if(au){au.pause();au=null}try{if(spOn){spCtl('pause');if(spRemote)spOn=false}}catch(e){}pcard&&pcard.remove();pcard=null;spBtn=null}
 const norm=t=>t.toLowerCase().replace(/[^a-z0-9]/g,'');
 function itun(term,attr){const u='https://itunes.apple.com/search?media=music&entity=song&limit=15'+(attr?'&attribute='+attr:'')+'&term='+encodeURIComponent(term);
  return fetch(u).then(r=>r.json()).catch(()=>new Promise((ok,no)=>{const n='_it'+Date.now()+Math.floor(Math.random()*1e4),sc=document.createElement('script');window[n]=d=>{ok(d);sc.remove();delete window[n]};sc.onerror=()=>{sc.remove();no(new Error('blocked'))};sc.src=u+'&callback='+n;document.head.append(sc)})).then(d=>(d.results||[]).filter(x=>x.previewUrl))}
@@ -353,6 +353,7 @@ const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-')
 function spUI(){const on=!!spT;spSt(on?(spPrem?(spDev?'Connected. Player ready. Say "Hey Ava, play <song>".':'Connected. Starting the player…'):'Connected, but this account is not Premium. I will play 30-second previews instead.'):'Not connected. Click Connect Spotify.');
  const g=$('#spGo'),o=$('#spOff');if(g)g.textContent=on?'Reconnect':'Connect Spotify';if(o)o.disabled=!on}
 async function spLogin(){
+ spBad=false;
  const k=$('#spK').value.trim()||SP_ID0;SPK=k;SV('spk',k);
  if(!window.crypto||!crypto.subtle)return say('Spotify sign-in needs https. Open the page from your GitHub link.');
  const v=b64u(crypto.getRandomValues(new Uint8Array(48))),st=b64u(crypto.getRandomValues(new Uint8Array(12)));
@@ -388,7 +389,7 @@ function spMk(){
  spPlayer.addListener('initialization_error',e=>{spSt('This browser cannot play Spotify: '+e.message);log('Spotify cannot start: '+e.message);fin(null)});
  spPlayer.addListener('playback_error',e=>log('Spotify: '+e.message));
  spPlayer.addListener('player_state_changed',s=>{if(!s)return;spOn=!s.paused;if(spBtn)spBtn.textContent=spOn?'⏸':'▶'});
- spPlayer.connect()}
+ spPlayer.connect().then(ok=>{if(!ok){spSt('The player could not connect to Spotify.');fin(null)}}).catch(()=>fin(null))}
 window.onSpotifyWebPlayerAPIReady=spMk;
 function spInit(){
  if(spRdy||!spT)return spRdy;
@@ -397,22 +398,34 @@ function spInit(){
  return spRdy}
 function spCard(t){
  pcard&&pcard.remove();
- spBtn=el('button',{textContent:'⏸',onclick:()=>spPlayer&&spPlayer.togglePlay()});
+ spBtn=el('button',{textContent:'⏸',onclick:()=>{if(!spRemote&&spPlayer)spPlayer.togglePlay();else{spCtl(spOn?'pause':'resume');spOn=!spOn;spBtn.textContent=spOn?'⏸':'▶'}}});
  pcard=el('div',{className:'card sp'},el('img',{src:((t.album.images||[])[1]||(t.album.images||[])[0]||{}).url||'',width:56,height:56,style:'border-radius:6px'}),
   el('div',{style:'flex:1'},el('h3',{textContent:'🎵 Spotify'}),el('b',{textContent:t.name}),el('div',{textContent:t.artists.map(a=>a.name).join(', ')})),spBtn,el('button',{textContent:'✕',onclick:stopM}));
  $('#pop').append(pcard)}
+function spCtl(act){
+ if(!spRemote&&spPlayer&&spDev){({pause:()=>spPlayer.pause(),resume:()=>spPlayer.resume(),next:()=>spPlayer.nextTrack(),previous:()=>spPlayer.previousTrack()})[act]();return}
+ const m={pause:['PUT','/me/player/pause'],resume:['PUT','/me/player/play'],next:['POST','/me/player/next'],previous:['POST','/me/player/previous']}[act];
+ spApi(m[1]+(spRemote?'?device_id='+spRemote:''),{method:m[0]}).catch(()=>{})}
 async function spStart(t,q){
  try{
-  try{spPlayer.activateElement()}catch(e){}
-  await spApi('/me/player',{method:'PUT',body:JSON.stringify({device_ids:[spDev],play:false})}).catch(()=>{});
-  const r=await spApi('/me/player/play?device_id='+spDev,{method:'PUT',body:JSON.stringify({uris:[t.uri]})});
-  if(!r.ok&&r.status!==204){if(r.status===403){spPrem=false;spUI()}throw new Error('HTTP '+r.status)}
+  const id=spRemote||spDev;
+  if(!spRemote){try{spPlayer.activateElement()}catch(e){}await spApi('/me/player',{method:'PUT',body:JSON.stringify({device_ids:[id],play:false})}).catch(()=>{})}
+  const r=await spApi('/me/player/play?device_id='+id,{method:'PUT',body:JSON.stringify({uris:[t.uri]})});
+  if(!r.ok&&r.status!==204){let m='';try{m=(await r.json()).error.reason||''}catch(e){}if(r.status===403){spPrem=false;spUI()}throw new Error('HTTP '+r.status+' '+m)}
+  if(spRemote)spOn=true;
   spCard(t)
  }catch(e){log('Spotify could not play ('+(e.message||e)+'). Using a preview.');playPreview(q)}}
 async function spPlay(q){
  if(!spT||!spPrem)return false;
- const dev=await Promise.race([spInit(),new Promise(r=>setTimeout(()=>r(null),8000))]);
- if(!dev||!spDev||!spPlayer){log(!spPrem?'Spotify: this account is not Premium, so previews are used.':'Spotify player did not start. Status: '+(($('#spS')||{}).textContent||'unknown'));return false}
+ let sdk=false;
+ if(!spBad){const dev=await Promise.race([spInit(),new Promise(r=>setTimeout(()=>r(null),8000))]);sdk=!!(dev&&spDev&&spPlayer);if(!sdk)spBad=true}
+ else sdk=!!(spDev&&spPlayer);
+ if(sdk)spRemote=null;
+ else{
+  const r=await spApi('/me/player/devices');let d=null;
+  if(r.ok){const ds=(await r.json()).devices||[];d=ds.find(x=>x.is_active)||ds[0]}
+  if(!d){log('The Spotify player could not start in this page, and no Spotify app is open on another device. Open Spotify on your phone or laptop, play anything for a second, then ask again.');return false}
+  spRemote=d.id;log('Using your Spotify app on '+d.name+'.')}
  const r=await spApi('/search?type=track&limit=5&q='+encodeURIComponent(q.replace(/\s+by\s+/i,' ')));
  if(!r.ok)throw new Error('search failed (HTTP '+r.status+')');
  const it=((await r.json()).tracks||{}).items||[],nq=norm(q),t=it.find(x=>norm(x.name)===nq)||it[0];
@@ -424,7 +437,7 @@ async function play(q){
  if(!spT)log('Spotify is not connected, so I will play a 30-second preview. Connect it in Menu → Spotify.');else if(!spPrem)log('This Spotify account is not Premium, so I will play a preview.');
  if(spT&&spPrem){log('Searching Spotify for '+q+'…');try{if(await spPlay(q))return}catch(e){log('Spotify: '+(e.message||e))}}
  return playPreview(q)}
-function spOff(){try{spPlayer&&spPlayer.disconnect()}catch(e){}stopM();spPlayer=null;spT=null;spDev=null;spRdy=null;spPrem=true;SV('spt',null);spUI();say('Spotify disconnected.')}
+function spOff(){stopM();try{spPlayer&&spPlayer.disconnect()}catch(e){}spPlayer=null;spT=null;spDev=null;spRdy=null;spPrem=true;spRemote=null;spBad=false;SV('spt',null);spUI();say('Spotify disconnected.')}
 addEventListener('pointerdown',()=>{try{spPlayer&&spPlayer.activateElement()}catch(e){}},{passive:true});
 $('#spK').value=SPK;$('#spR').value=spRedir();
 $('#spGo').onclick=spLogin;$('#spOff').onclick=spOff;
@@ -439,6 +452,8 @@ $('#spTest').onclick=async()=>{
  const dev=await Promise.race([spInit(),new Promise(r=>setTimeout(()=>r('timeout'),10000))]);
  out('3. Player: '+(dev==='timeout'?'did not start in 10 s':dev?'ready':'FAILED – '+(($('#spS')||{}).textContent||'')));
  try{const r=await spApi('/search?type=track&limit=1&q=believer');out('4. Search: HTTP '+r.status+(r.ok?' OK':' FAILED'))}catch(e){out('4. Search error: '+e.message)}
+ out('   Spotify web player script: '+(window.Spotify?'loaded':'NOT loaded (blocked by an ad-blocker/shield?)'));
+ try{const r=await spApi('/me/player/devices');if(r.ok){const ds=(await r.json()).devices||[];out('5. Other Spotify apps open: '+(ds.length?ds.map(x=>x.name+(x.is_active?' (active)':'')).join(', '):'none'))}else out('5. Device list: HTTP '+r.status)}catch(e){out('5. Device list error: '+e.message)}
  out('Premium account='+(spPrem?'ok so far':'REJECTED by Spotify'));
 };
 spCallback().then(()=>{spUI();if(spT)spInit()});
@@ -503,12 +518,12 @@ function cmd(s,raw){s=s.trim().replace(/[.!?]+$/,'');if(!s)return;log('“'+s+'�
   if(!raw&&gOn()&&!LOCAL.test(s))return brain(s);
  if(m=s.match(/\bremind(?:\s+me)?\s+(?:to\s+)?(.+)/i)){const daily=/\b(every ?day|daily)\b/i.test(m[1]);t=tm(m[1].replace(/\b(every ?day|daily)\b/i,''));
   if(!t){$('#rX').value=m[1];showP('rem',true);return say('At what time should I remind you?')}return addRem(t.x.replace(/^to\s+/i,'')||'do your task',+t.d,daily)}
- if(spT&&spPlayer){
-  if(/^(?:hey\s+)?(?:resume|continue|unpause)(?:\s+(?:the\s+)?(?:music|song|playing))?$/i.test(s)){spPlayer.resume();return}
-  if(/^(?:next|skip)(?:\s+(?:song|track))?$/i.test(s)){spPlayer.nextTrack();return}
-  if(/^(?:previous|go back|last)(?:\s+(?:song|track))?$/i.test(s)){spPlayer.previousTrack();return}
-  if(/\b(?:volume\s+up|louder|turn it up)\b/i.test(s)){spPlayer.getVolume().then(v=>spPlayer.setVolume(Math.min(1,v+.2)));return}
-  if(/\b(?:volume\s+down|quieter|softer|turn it down)\b/i.test(s)){spPlayer.getVolume().then(v=>spPlayer.setVolume(Math.max(0,v-.2)));return}
+ if(spT&&(spPlayer||spRemote)){
+  if(/^(?:hey\s+)?(?:resume|continue|unpause)(?:\s+(?:the\s+)?(?:music|song|playing))?$/i.test(s)){spCtl('resume');return}
+  if(/^(?:next|skip)(?:\s+(?:song|track))?$/i.test(s)){spCtl('next');return}
+  if(/^(?:previous|go back|last)(?:\s+(?:song|track))?$/i.test(s)){spCtl('previous');return}
+  if(/\b(?:volume\s+up|louder|turn it up)\b/i.test(s)){if(spPlayer&&spDev&&!spRemote)spPlayer.getVolume().then(v=>spPlayer.setVolume(Math.min(1,v+.2)));return}
+  if(/\b(?:volume\s+down|quieter|softer|turn it down)\b/i.test(s)){if(spPlayer&&spDev&&!spRemote)spPlayer.getVolume().then(v=>spPlayer.setVolume(Math.max(0,v-.2)));return}
  }
  if(/^(?:hey\s+)?(?:stop|pause)\b/i.test(s)){stopM();return say('Music stopped.')}
  if(m=s.match(/\bplay\s+(.+?)(?:\s+on\s+spotify)?$/i))return play(m[1]);
@@ -538,9 +553,9 @@ const FN=[
 const ACT={
  play_music:a=>play(a.query),
  stop_music:()=>{stopM();say('Music stopped.')},
- resume_music:()=>{if(spPlayer&&spT){spPlayer.resume();say('Resuming.')}else say('Nothing to resume.')},
- next_track:()=>{if(spPlayer&&spT){spPlayer.nextTrack();say('Next song.')}else say('Spotify is not connected.')},
- previous_track:()=>{if(spPlayer&&spT){spPlayer.previousTrack();say('Previous song.')}else say('Spotify is not connected.')},
+ resume_music:()=>{if(spT&&(spPlayer||spRemote)){spCtl('resume');say('Resuming.')}else say('Nothing to resume.')},
+ next_track:()=>{if(spT&&(spPlayer||spRemote)){spCtl('next');say('Next song.')}else say('Spotify is not connected.')},
+ previous_track:()=>{if(spT&&(spPlayer||spRemote)){spCtl('previous');say('Previous song.')}else say('Spotify is not connected.')},
  add_reminder:a=>{let d=new Date(a.when);if(isNaN(d))return say('I could not understand that time.');if(d<Date.now())d=new Date(+d+864e5);addRem(a.task,+d,!!a.daily)},
  add_to_planner:a=>addPlan(a.task,a.time||''),
  show_planner:()=>cmd('my planner',1),
