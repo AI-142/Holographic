@@ -46,7 +46,7 @@ select{font:inherit;font-size:.85rem;color:var(--fg);background:#000;border:1px 
  <div data-s="mail" hidden><h3>Email</h3><input id="mN" placeholder="Contact name"><input id="mTo" placeholder="Email address"><input id="mS" placeholder="Subject"><textarea id="mB" rows="4" placeholder="Message"></textarea><div class="row"><button id="mM">Send email</button></div></div>
  <div data-s="face" hidden><h3>Face recognition</h3><p id="fS">Camera is off.</p><div class="row"><button id="fOn">Start camera</button><button id="fOff">Stop</button></div><div class="row"><input id="fN" placeholder="Your name"><button id="fR">Register</button></div></div>
   <div data-s="ai" hidden><h3>AI brain</h3><p id="gS" style="margin:0 0 6px;font-size:.8rem;color:var(--dim)"></p><input id="gK" placeholder="Address: http://localhost:11434 or https://api.groq.com/openai/v1" autocomplete="off"><input id="gM" placeholder="Model, e.g. llama3.2"><input id="gA" type="password" placeholder="API key (optional): Groq, xAI Grok or Ollama Cloud" autocomplete="off"><label class="row"><input id="gOn" type="checkbox">Use the AI for questions and chat</label><div class="row"><button id="gSave">Save &amp; test</button><button id="gClr">Reset</button></div></div>
-<div data-s="sp" hidden><h3>Spotify</h3><p id="spS" style="margin:0 0 6px;font-size:.8rem;color:var(--dim)"></p><input id="spK" placeholder="Spotify Client ID" autocomplete="off"><p style="margin:4px 0 2px;font-size:.75rem;color:var(--dim)">Redirect URI to add in the Spotify dashboard:</p><input id="spR" readonly><div class="row"><button id="spGo">Connect Spotify</button><button id="spOff">Disconnect</button></div><p style="margin:6px 0 0;font-size:.75rem;color:var(--dim)">Full songs need Spotify Premium. Without it, I play 30-second previews.</p></div>
+<div data-s="sp" hidden><h3>Spotify</h3><p id="spS" style="margin:0 0 6px;font-size:.8rem;color:var(--dim)"></p><input id="spK" placeholder="Spotify Client ID" autocomplete="off"><p style="margin:4px 0 2px;font-size:.75rem;color:var(--dim)">Redirect URI to add in the Spotify dashboard:</p><input id="spR" readonly><div class="row"><button id="spGo">Connect Spotify</button><button id="spOff">Disconnect</button><button id="spTest">Test Spotify</button></div><pre id="spD" style="white-space:pre-wrap;font-size:.72rem;color:var(--dim);margin:6px 0 0"></pre><p style="margin:6px 0 0;font-size:.75rem;color:var(--dim)">Full songs need Spotify Premium. Without it, I play 30-second previews.</p></div>
 <div data-s="el" hidden><h3>ElevenLabs</h3><p id="eS" style="margin:0 0 6px;font-size:.8rem;color:var(--dim)"></p><input id="eK" type="password" placeholder="ElevenLabs API key" autocomplete="off"><input id="eV" placeholder="Voice ID (default: Rachel)" autocomplete="off"><select id="eM"><option value="eleven_flash_v2_5">Flash v2.5 (fastest)</option><option value="eleven_multilingual_v2">Multilingual v2 (best quality)</option></select><label class="row"><input id="eOn" type="checkbox">Use ElevenLabs voice for replies</label><div class="row"><button id="eSave">Save &amp; test voice</button><button id="eClr">Reset</button></div><details open><summary>Voice agent (live conversation)</summary><input id="eA" placeholder="Agent ID (agent_...)" autocomplete="off"><label class="row"><input id="eP" type="checkbox">Agent is private (use my API key)</label><div class="row"><button id="eGo">Start agent</button><button id="eStop">Stop</button></div></details></div>
 </section>
 <div id="pop"></div>
@@ -428,6 +428,19 @@ function spOff(){try{spPlayer&&spPlayer.disconnect()}catch(e){}stopM();spPlayer=
 addEventListener('pointerdown',()=>{try{spPlayer&&spPlayer.activateElement()}catch(e){}},{passive:true});
 $('#spK').value=SPK;$('#spR').value=spRedir();
 $('#spGo').onclick=spLogin;$('#spOff').onclick=spOff;
+$('#spTest').onclick=async()=>{
+ const d=$('#spD'),L=[];const out=t=>{L.push(t);d.textContent=L.join('\n')};d.textContent='';
+ out('Page address: '+spRedir());
+ out('Client ID: '+SPK.slice(0,6)+'…');
+ if(!spT)return out('1. NOT CONNECTED. Click Connect Spotify and log in first.');
+ out('1. Signed in: yes');
+ try{const r=await spApi('/me');if(r.ok){const j=await r.json();out('2. Account: '+(j.product||'unknown')+' (needs "premium")')}else{let m='';try{m=(await r.json()).error.message}catch(e){}out('2. Account check FAILED, HTTP '+r.status+' '+m+(r.status===403?'  → add your Spotify email under User Management in the dashboard':''))}}catch(e){out('2. Account check error: '+e.message)}
+ out('3. Starting player…');
+ const dev=await Promise.race([spInit(),new Promise(r=>setTimeout(()=>r('timeout'),10000))]);
+ out('3. Player: '+(dev==='timeout'?'did not start in 10 s':dev?'ready':'FAILED – '+(($('#spS')||{}).textContent||'')));
+ try{const r=await spApi('/search?type=track&limit=1&q=believer');out('4. Search: HTTP '+r.status+(r.ok?' OK':' FAILED'))}catch(e){out('4. Search error: '+e.message)}
+ out('Premium account='+(spPrem?'ok so far':'REJECTED by Spotify'));
+};
 spCallback().then(()=>{spUI();if(spT)spInit()});
 
 /* face recognition (face-api.js, runs fully in the browser) */
